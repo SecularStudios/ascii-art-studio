@@ -1,0 +1,1045 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ASCII Art Studio</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  background: #0a0a0a;
+  color: #fff;
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-bottom: 64px;
+}
+
+header { padding: 40px 0 28px; text-align: center; }
+header h1 {
+  font-size: 1.4rem;
+  font-weight: 300;
+  letter-spacing: 6px;
+  text-transform: uppercase;
+}
+
+.row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.btn {
+  padding: 7px 16px;
+  border: 1px solid #333;
+  background: transparent;
+  color: #555;
+  font-size: 0.75rem;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: all 0.2s;
+  font-family: inherit;
+}
+.btn:hover { border-color: #888; color: #aaa; }
+.btn.active { border-color: #fff; color: #fff; }
+.btn.on { border-color: #fff; color: #0a0a0a; background: #fff; }
+
+.upload-zone {
+  width: 480px;
+  max-width: 90vw;
+  border: 1px dashed #333;
+  padding: 40px;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.2s;
+  margin-bottom: 16px;
+}
+.upload-zone:hover, .upload-zone.dragover { border-color: #fff; }
+.upload-zone p { color: #555; font-size: 0.8rem; letter-spacing: 1px; }
+.upload-zone input { display: none; }
+
+.custom-input {
+  background: transparent;
+  border: 1px solid #333;
+  color: #fff;
+  padding: 7px 14px;
+  font-size: 0.85rem;
+  width: 300px;
+  max-width: 80vw;
+  font-family: 'Consolas', monospace;
+  outline: none;
+  display: none;
+  margin-bottom: 16px;
+  text-align: center;
+}
+.custom-input:focus { border-color: #fff; }
+.custom-input.show { display: block; }
+
+.sliders {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 24px;
+  align-items: center;
+}
+
+.slider-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.slider-row label {
+  font-size: 0.65rem;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: #555;
+  min-width: 65px;
+  text-align: right;
+}
+.slider-row input[type="range"] {
+  -webkit-appearance: none;
+  background: #222;
+  height: 2px;
+  width: 180px;
+  outline: none;
+}
+.slider-row input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 10px; height: 10px;
+  background: #fff;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.slider-row span {
+  font-size: 0.7rem;
+  color: #444;
+  min-width: 35px;
+}
+
+.output-wrap {
+  display: flex;
+  gap: 24px;
+  align-items: flex-start;
+  justify-content: center;
+  max-width: 95vw;
+  width: 100%;
+  padding: 0 16px;
+}
+
+.original-preview {
+  display: none;
+  max-width: 40vw;
+  max-height: 70vh;
+  border: 1px solid #222;
+  flex-shrink: 0;
+}
+.original-preview.show { display: block; }
+
+#outputContainer {
+  position: relative;
+  display: none;
+}
+
+#output {
+  padding: 16px;
+  overflow: auto;
+  max-height: 80vh;
+  white-space: pre;
+  font-family: 'Consolas', 'Courier New', monospace;
+  font-size: 5px;
+  letter-spacing: 1px;
+  line-height: 1.1;
+  color: #fff;
+  background: #0a0a0a;
+}
+
+#colorCanvas {
+  position: absolute;
+  top: 0; left: 0;
+  pointer-events: none;
+  display: none;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 16px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.processing-canvas, video { display: none; }
+.offscreen { position: fixed; top: -9999px; left: -9999px; pointer-events: none; }
+</style>
+<script src="https://cdn.jsdelivr.net/npm/omggif@1.0.10/omggif.js"></script>
+</head>
+<body>
+
+<header><h1>ASCII Art Studio</h1></header>
+
+<div class="row" id="modes">
+  <button class="btn active" data-mode="normal">ASCII</button>
+  <button class="btn" data-mode="japanese">&#26085;&#26412;&#35486;</button>
+  <button class="btn" data-mode="braille">Braille</button>
+  <button class="btn" data-mode="emoji">Emoji</button>
+  <button class="btn" data-mode="custom">Custom</button>
+</div>
+
+<div class="row" id="toggles">
+  <button class="btn" id="toggleColor">Color</button>
+  <button class="btn" id="toggleInvert">Invert</button>
+  <button class="btn" id="toggleEdge">Edge</button>
+  <button class="btn" id="toggleSplit">Split</button>
+</div>
+
+<div class="upload-zone" id="dropZone">
+  <p>drop image or gif &mdash; or click &mdash; or paste</p>
+  <input type="file" id="fileInput" accept="image/*">
+</div>
+
+<div class="row">
+  <button class="btn" id="webcamBtn">Start Webcam</button>
+  <button class="btn" id="snapBtn" style="display:none">Snapshot</button>
+</div>
+
+<div class="row" id="presets">
+  <span style="font-size:0.65rem;letter-spacing:2px;text-transform:uppercase;color:#333;margin-right:4px">Try:</span>
+  <button class="btn preset-btn" data-src="presets/cats-line.jpg">Cats</button>
+  <button class="btn preset-btn" data-src="presets/cat-smile.gif">Cat Smile</button>
+  <button class="btn preset-btn" data-src="presets/cat-spinning.gif">Cat Spin</button>
+</div>
+
+<input class="custom-input" id="customInput" placeholder="type your characters light to dense" value="  .:-=+*#%@">
+
+<div class="sliders">
+  <div class="slider-row">
+    <label>Width</label>
+    <input type="range" id="sWidth" min="20" max="300" value="120">
+    <span id="vWidth">120</span>
+  </div>
+  <div class="slider-row">
+    <label>Size</label>
+    <input type="range" id="sSize" min="2" max="32" value="5">
+    <span id="vSize">5px</span>
+  </div>
+  <div class="slider-row">
+    <label>Spacing</label>
+    <input type="range" id="sSpacing" min="0" max="12" value="1">
+    <span id="vSpacing">1px</span>
+  </div>
+  <div class="slider-row">
+    <label>Line Gap</label>
+    <input type="range" id="sLine" min="6" max="40" value="11">
+    <span id="vLine">1.1</span>
+  </div>
+</div>
+
+<div class="output-wrap" id="outputWrap">
+  <img class="original-preview" id="originalPreview">
+  <div id="outputContainer">
+    <pre id="output"></pre>
+    <canvas id="colorCanvas"></canvas>
+  </div>
+</div>
+
+<div class="actions" id="actions" style="display:none">
+  <button class="btn" id="btnCopy">Copy</button>
+  <button class="btn" id="btnPNG">Save PNG</button>
+  <button class="btn" id="btnGIF" style="display:none">Save GIF</button>
+  <button class="btn" id="btnTXT">Save TXT</button>
+</div>
+
+<canvas class="processing-canvas" id="procCanvas"></canvas>
+<video id="video" autoplay playsinline></video>
+<img id="gifImg" class="offscreen">
+
+<script>
+// Character Sets
+var CHARSETS = {
+  normal:   [' ','.',':','-','=','+','*','#','%','@'],
+  japanese: ['\u3000','\u3002','\u3044','\u3053','\u308A','\u306A','\u304B','\u3088','\u3080','\u3081','\u5149','\u82B1','\u96EA','\u98A8','\u7A7A','\u6D77','\u68EE','\u5922','\u9F8D','\u9B31']
+};
+
+var EMOJI_MAP = [
+  { e: '\u2B1B', r:0,   g:0,   b:0   },
+  { e: '\uD83D\uDFEB', r:139, g:90,  b:43  },
+  { e: '\uD83D\uDFE5', r:220, g:50,  b:50  },
+  { e: '\uD83D\uDFE7', r:245, g:166, b:35  },
+  { e: '\uD83D\uDFE8', r:252, g:233, b:79  },
+  { e: '\uD83D\uDFE9', r:120, g:177, b:89  },
+  { e: '\uD83D\uDFE6', r:85,  g:130, b:200 },
+  { e: '\uD83D\uDFEA', r:136, g:84,  b:160 },
+  { e: '\u25AB', r:200, g:200, b:200 },
+  { e: '\u2B1C', r:255, g:255, b:255 },
+];
+
+var BRAILLE_MAP = [
+  [0x01, 0x08],
+  [0x02, 0x10],
+  [0x04, 0x20],
+  [0x40, 0x80]
+];
+
+// State
+var mode = 'normal';
+var colorOn = false, invertOn = false, edgeOn = false, splitOn = false;
+var currentSource = null;
+var animId = null;
+var webcamStream = null;
+var lastText = '';
+var lastCols = 0;
+var lastRows = 0;
+var lastColorData = null;
+
+// DOM
+var output       = document.getElementById('output');
+var outputCont   = document.getElementById('outputContainer');
+var colorCanvas  = document.getElementById('colorCanvas');
+var colorCtx     = colorCanvas.getContext('2d');
+var procCanvas   = document.getElementById('procCanvas');
+var procCtx      = procCanvas.getContext('2d', { willReadFrequently: true });
+var video        = document.getElementById('video');
+var gifImg       = document.getElementById('gifImg');
+var preview      = document.getElementById('originalPreview');
+var dropZone     = document.getElementById('dropZone');
+var fileInput    = document.getElementById('fileInput');
+var customIn     = document.getElementById('customInput');
+var sW  = document.getElementById('sWidth');
+var sS  = document.getElementById('sSize');
+var sSp = document.getElementById('sSpacing');
+var sL  = document.getElementById('sLine');
+var vW  = document.getElementById('vWidth');
+var vS  = document.getElementById('vSize');
+var vSp = document.getElementById('vSpacing');
+var vL  = document.getElementById('vLine');
+
+// Mode Switching
+document.querySelectorAll('#modes .btn').forEach(function(btn) {
+  btn.addEventListener('click', function() {
+    document.querySelectorAll('#modes .btn').forEach(function(b) { b.classList.remove('active'); });
+    btn.classList.add('active');
+    mode = btn.dataset.mode;
+    customIn.classList.toggle('show', mode === 'custom');
+    applyDefaults();
+    rerender();
+  });
+});
+
+function applyDefaults() {
+  var p = { normal: {w:120,s:5,sp:1,l:11}, japanese: {w:80,s:10,sp:2,l:18}, braille: {w:120,s:10,sp:0,l:12}, emoji: {w:60,s:12,sp:1,l:14}, custom: {w:120,s:5,sp:1,l:11} }[mode];
+  sW.value = p.w; sS.value = p.s; sSp.value = p.sp; sL.value = p.l;
+  updateLabels();
+}
+
+function updateLabels() {
+  vW.textContent = sW.value;
+  vS.textContent = sS.value + 'px';
+  vSp.textContent = sSp.value + 'px';
+  vL.textContent = (sL.value / 10).toFixed(1);
+}
+
+// Toggles
+document.getElementById('toggleColor').addEventListener('click', function() { colorOn = !colorOn; this.classList.toggle('on'); rerender(); });
+document.getElementById('toggleInvert').addEventListener('click', function() { invertOn = !invertOn; this.classList.toggle('on'); rerender(); });
+document.getElementById('toggleEdge').addEventListener('click', function() { edgeOn = !edgeOn; this.classList.toggle('on'); rerender(); });
+document.getElementById('toggleSplit').addEventListener('click', function() {
+  splitOn = !splitOn;
+  this.classList.toggle('on');
+  preview.classList.toggle('show', splitOn && !!currentSource);
+});
+
+// Sliders
+var debounceTimer = null;
+[sW, sS, sSp, sL].forEach(function(s) {
+  s.addEventListener('input', function() {
+    updateLabels();
+    clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(rerender, 30);
+  });
+});
+customIn.addEventListener('input', function() { clearTimeout(debounceTimer); debounceTimer = setTimeout(rerender, 100); });
+
+// File Upload
+dropZone.addEventListener('click', function() { fileInput.click(); });
+dropZone.addEventListener('dragover', function(e) { e.preventDefault(); dropZone.classList.add('dragover'); });
+dropZone.addEventListener('dragleave', function() { dropZone.classList.remove('dragover'); });
+dropZone.addEventListener('drop', function(e) { e.preventDefault(); dropZone.classList.remove('dragover'); if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]); });
+fileInput.addEventListener('change', function(e) { if (e.target.files[0]) handleFile(e.target.files[0]); });
+
+function handleFile(file) {
+  stopAll();
+  var url = URL.createObjectURL(file);
+  var isGif = file.type === 'image/gif';
+
+  if (isGif) {
+    preview.src = url;
+    if (splitOn) preview.classList.add('show');
+    parseGifFrames(file).then(function(frames) {
+      currentSource = { type: 'gif', frames: frames, idx: 0 };
+      document.getElementById('btnGIF').style.display = '';
+      animateGif(frames);
+    });
+  } else {
+    document.getElementById('btnGIF').style.display = 'none';
+    var img = new Image();
+    img.onload = function() {
+      currentSource = { type: 'static', img: img };
+      preview.src = url;
+      if (splitOn) preview.classList.add('show');
+      render(img);
+    };
+    img.src = url;
+  }
+}
+
+// Webcam
+document.getElementById('webcamBtn').addEventListener('click', async function() {
+  if (webcamStream) {
+    stopAll();
+    this.textContent = 'Start Webcam';
+    document.getElementById('snapBtn').style.display = 'none';
+    return;
+  }
+  try {
+    webcamStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 } } });
+    video.srcObject = webcamStream;
+    await video.play();
+    currentSource = { type: 'webcam' };
+    this.textContent = 'Stop Webcam';
+    document.getElementById('snapBtn').style.display = '';
+    startAnimation(function() { return video; });
+  } catch(e) {
+    alert('Camera access denied');
+  }
+});
+
+document.getElementById('snapBtn').addEventListener('click', function() {
+  if (!webcamStream) return;
+  var snapCanvas = document.createElement('canvas');
+  snapCanvas.width = video.videoWidth;
+  snapCanvas.height = video.videoHeight;
+  snapCanvas.getContext('2d').drawImage(video, 0, 0);
+  var snapImg = new Image();
+  snapImg.onload = function() {
+    stopAll();
+    currentSource = { type: 'static', img: snapImg };
+    document.getElementById('webcamBtn').textContent = 'Start Webcam';
+    document.getElementById('snapBtn').style.display = 'none';
+    render(snapImg);
+  };
+  snapImg.src = snapCanvas.toDataURL();
+});
+
+// GIF Frame Decoder
+async function parseGifFrames(file) {
+  var buffer = await file.arrayBuffer();
+  var reader = new GifReader(new Uint8Array(buffer));
+  var w = reader.width, h = reader.height;
+  var n = reader.numFrames();
+
+  var comp = document.createElement('canvas');
+  comp.width = w; comp.height = h;
+  var cctx = comp.getContext('2d');
+
+  var frames = [];
+  for (var i = 0; i < n; i++) {
+    var info = reader.frameInfo(i);
+    var prevState = cctx.getImageData(0, 0, w, h);
+
+    var pixBuf = new Uint8Array(w * h * 4);
+    reader.decodeAndBlitFrameRGBA(i, pixBuf);
+
+    var temp = document.createElement('canvas');
+    temp.width = w; temp.height = h;
+    var tctx = temp.getContext('2d');
+    var imgData = tctx.createImageData(w, h);
+    imgData.data.set(pixBuf);
+    tctx.putImageData(imgData, 0, 0);
+    cctx.drawImage(temp, 0, 0);
+
+    var snap = document.createElement('canvas');
+    snap.width = w; snap.height = h;
+    snap.getContext('2d').drawImage(comp, 0, 0);
+
+    frames.push({
+      canvas: snap,
+      delay: Math.max((info.delay || 10) * 10, 30)
+    });
+
+    if (info.disposal === 2) {
+      cctx.clearRect(info.x, info.y, info.width, info.height);
+    } else if (info.disposal === 3) {
+      cctx.putImageData(prevState, 0, 0);
+    }
+  }
+  return frames;
+}
+
+// GIF Animation Loop
+function animateGif(frames) {
+  var idx = 0;
+  function next() {
+    render(frames[idx].canvas);
+    var delay = frames[idx].delay;
+    idx = (idx + 1) % frames.length;
+    animId = setTimeout(next, delay);
+  }
+  next();
+}
+
+// Webcam Animation Loop
+function startAnimation(getSource) {
+  var lastFrame = 0;
+  var interval = 1000 / 12;
+  function loop(ts) {
+    animId = requestAnimationFrame(loop);
+    if (ts - lastFrame < interval) return;
+    lastFrame = ts;
+    render(getSource());
+  }
+  animId = requestAnimationFrame(loop);
+}
+
+function stopAll() {
+  if (animId) { cancelAnimationFrame(animId); clearTimeout(animId); animId = null; }
+  if (webcamStream) {
+    webcamStream.getTracks().forEach(function(t) { t.stop(); });
+    webcamStream = null;
+    video.srcObject = null;
+  }
+}
+
+function rerender() {
+  if (!currentSource) return;
+  if (currentSource.type === 'static') render(currentSource.img);
+  if (currentSource.type === 'gif' && currentSource.frames) {
+    stopAll();
+    animateGif(currentSource.frames);
+  }
+}
+
+// Core Render
+function render(source) {
+  var cols = parseInt(sW.value);
+  var srcW, srcH;
+  if (source === video) { srcW = video.videoWidth; srcH = video.videoHeight; }
+  else { srcW = source.naturalWidth || source.width; srcH = source.naturalHeight || source.height; }
+  if (!srcW || !srcH) return;
+
+  var aspect = srcH / srcW;
+
+  if (mode === 'braille') renderBraille(source, cols, aspect);
+  else if (mode === 'emoji') renderEmoji(source, cols, aspect);
+  else renderChars(source, cols, aspect);
+
+  outputCont.style.display = 'block';
+  output.style.fontSize = sS.value + 'px';
+  output.style.letterSpacing = sSp.value + 'px';
+  output.style.lineHeight = (sL.value / 10).toFixed(1);
+  output.style.color = invertOn ? '#000' : '#fff';
+  output.style.background = invertOn ? '#f0f0f0' : '#0a0a0a';
+  document.getElementById('actions').style.display = 'flex';
+
+  autoScale();
+}
+
+// Auto-scale output to fit viewport
+function autoScale() {
+  output.style.transform = '';
+  output.style.transformOrigin = 'top left';
+  var rect = output.getBoundingClientRect();
+  var maxW = window.innerWidth * 0.93;
+  if (rect.width > maxW) {
+    var scale = maxW / rect.width;
+    output.style.transform = 'scale(' + scale + ')';
+    outputCont.style.height = (rect.height * scale) + 'px';
+    outputCont.style.width = (rect.width * scale) + 'px';
+  } else {
+    outputCont.style.height = '';
+    outputCont.style.width = '';
+  }
+}
+
+// Character Render
+function renderChars(source, cols, aspect) {
+  var charAspect = mode === 'japanese' ? 0.55 : 0.5;
+  var rows = Math.max(1, Math.floor(cols * aspect * charAspect));
+
+  procCanvas.width = cols; procCanvas.height = rows;
+  procCtx.drawImage(source, 0, 0, cols, rows);
+  var origPixels = procCtx.getImageData(0, 0, cols, rows).data;
+  var pixels = edgeOn ? sobel(origPixels, cols, rows) : origPixels;
+
+  var chars;
+  if (mode === 'custom') {
+    var raw = customIn.value;
+    chars = raw.length >= 2 ? Array.from(raw) : CHARSETS.normal;
+  } else {
+    chars = CHARSETS[mode] || CHARSETS.normal;
+  }
+
+  var text = '';
+  var colors = colorOn ? [] : null;
+
+  for (var y = 0; y < rows; y++) {
+    for (var x = 0; x < cols; x++) {
+      var i = (y * cols + x) * 4;
+      var r = pixels[i], g = pixels[i+1], b = pixels[i+2];
+      var brightness = (r * 0.299 + g * 0.587 + b * 0.114) / 255;
+      if (invertOn) brightness = 1 - brightness;
+      var ci = Math.min(chars.length - 1, Math.floor(brightness * chars.length));
+      text += chars[ci];
+
+      if (colorOn) {
+        var or2 = origPixels[i], og = origPixels[i+1], ob = origPixels[i+2];
+        if (invertOn) { or2 = 255-or2; og = 255-og; ob = 255-ob; }
+        colors.push(or2, og, ob);
+      }
+    }
+    text += '\n';
+  }
+
+  lastText = text; lastCols = cols; lastRows = rows; lastColorData = colors;
+  output.textContent = text;
+  drawColorOverlay(text, cols, rows, colors);
+}
+
+// Braille Render
+function renderBraille(source, cols, aspect) {
+  var pxW = cols * 2;
+  var pxH = Math.max(4, Math.floor(pxW * aspect));
+  var rows = Math.floor(pxH / 4);
+
+  procCanvas.width = pxW; procCanvas.height = rows * 4;
+  procCtx.drawImage(source, 0, 0, pxW, rows * 4);
+  var origPixels = procCtx.getImageData(0, 0, pxW, rows * 4).data;
+  var pixels = edgeOn ? sobel(origPixels, pxW, rows * 4) : origPixels;
+
+  var text = '';
+  var colors = colorOn ? [] : null;
+
+  for (var by = 0; by < rows; by++) {
+    for (var bx = 0; bx < cols; bx++) {
+      var code = 0x2800;
+      var tr = 0, tg = 0, tb = 0;
+      for (var dy = 0; dy < 4; dy++) {
+        for (var dx = 0; dx < 2; dx++) {
+          var px = bx * 2 + dx;
+          var py = by * 4 + dy;
+          var i = (py * pxW + px) * 4;
+          var bright = (pixels[i] * 0.299 + pixels[i+1] * 0.587 + pixels[i+2] * 0.114) / 255;
+          var isOn = invertOn ? bright > 0.5 : bright < 0.5;
+          if (isOn) code |= BRAILLE_MAP[dy][dx];
+          tr += origPixels[i]; tg += origPixels[i+1]; tb += origPixels[i+2];
+        }
+      }
+      text += String.fromCharCode(code);
+      if (colorOn) {
+        var ar = Math.round(tr/8), ag = Math.round(tg/8), ab = Math.round(tb/8);
+        if (invertOn) { ar = 255-ar; ag = 255-ag; ab = 255-ab; }
+        colors.push(ar, ag, ab);
+      }
+    }
+    text += '\n';
+  }
+
+  lastText = text; lastCols = cols; lastRows = rows; lastColorData = colors;
+  output.textContent = text;
+  drawColorOverlay(text, cols, rows, colors);
+}
+
+// Emoji Render
+function renderEmoji(source, cols, aspect) {
+  var rows = Math.max(1, Math.floor(cols * aspect * 0.55));
+
+  procCanvas.width = cols; procCanvas.height = rows;
+  procCtx.drawImage(source, 0, 0, cols, rows);
+  var origPixels = procCtx.getImageData(0, 0, cols, rows).data;
+  var pixels = edgeOn ? sobel(origPixels, cols, rows) : origPixels;
+
+  var text = '';
+  for (var y = 0; y < rows; y++) {
+    for (var x = 0; x < cols; x++) {
+      var i = (y * cols + x) * 4;
+      var r = origPixels[i], g = origPixels[i+1], b = origPixels[i+2];
+      if (invertOn) { r = 255-r; g = 255-g; b = 255-b; }
+      if (edgeOn) {
+        var mag = pixels[i];
+        if (mag < 30) { text += '\u2B1B'; continue; }
+      }
+      text += closestEmoji(r, g, b);
+    }
+    text += '\n';
+  }
+
+  lastText = text; lastCols = cols; lastRows = rows; lastColorData = null;
+  output.textContent = text;
+  colorCanvas.style.display = 'none';
+}
+
+function closestEmoji(r, g, b) {
+  var best = 0, bestDist = Infinity;
+  for (var i = 0; i < EMOJI_MAP.length; i++) {
+    var e = EMOJI_MAP[i];
+    var dr = r - e.r, dg = g - e.g, db = b - e.b;
+    var d = dr*dr + dg*dg + db*db;
+    if (d < bestDist) { bestDist = d; best = i; }
+  }
+  return EMOJI_MAP[best].e;
+}
+
+// Color Overlay Canvas
+function drawColorOverlay(text, cols, rows, colors) {
+  if (!colors || !colorOn) {
+    colorCanvas.style.display = 'none';
+    return;
+  }
+
+  // Wait a frame so output has rendered and we can measure
+  requestAnimationFrame(function() {
+    var rect = output.getBoundingClientRect();
+    var dpr = window.devicePixelRatio || 1;
+
+    colorCanvas.width = rect.width * dpr;
+    colorCanvas.height = rect.height * dpr;
+    colorCanvas.style.width = rect.width + 'px';
+    colorCanvas.style.height = rect.height + 'px';
+    colorCanvas.style.display = 'block';
+
+    colorCtx.scale(dpr, dpr);
+    colorCtx.clearRect(0, 0, rect.width, rect.height);
+
+    var fontSize = parseFloat(sS.value);
+    var spacing = parseFloat(sSp.value);
+    var lineH = fontSize * parseFloat((sL.value / 10).toFixed(1));
+    var isJp = mode === 'japanese';
+    var font = isJp ? fontSize + 'px "MS Gothic", "Hiragino Kaku Gothic", monospace' : fontSize + 'px Consolas, "Courier New", monospace';
+    colorCtx.font = font;
+    colorCtx.textBaseline = 'top';
+
+    var testChar = isJp ? '\u5922' : 'M';
+    var charW = colorCtx.measureText(testChar).width + spacing;
+
+    var padX = 16, padY = 16;
+    var lines = text.split('\n');
+
+    for (var y = 0; y < lines.length; y++) {
+      var lineChars = Array.from(lines[y]);
+      for (var x = 0; x < lineChars.length; x++) {
+        var ci = (y * cols + x) * 3;
+        if (ci + 2 < colors.length) {
+          colorCtx.fillStyle = 'rgb(' + colors[ci] + ',' + colors[ci+1] + ',' + colors[ci+2] + ')';
+          colorCtx.fillText(lineChars[x], padX + x * charW, padY + y * lineH);
+        }
+      }
+    }
+
+    // Hide the text underneath since canvas draws on top
+    output.style.color = 'transparent';
+    colorCtx.setTransform(1, 0, 0, 1, 0, 0);
+  });
+}
+
+// Sobel Edge Detection
+function sobel(pixels, w, h) {
+  var gray = new Float32Array(w * h);
+  for (var i = 0; i < w * h; i++) {
+    var j = i * 4;
+    gray[i] = pixels[j] * 0.299 + pixels[j+1] * 0.587 + pixels[j+2] * 0.114;
+  }
+  var out = new Uint8Array(w * h * 4);
+  for (var y = 1; y < h - 1; y++) {
+    for (var x = 1; x < w - 1; x++) {
+      var tl = gray[(y-1)*w+(x-1)], tc = gray[(y-1)*w+x], tr2 = gray[(y-1)*w+(x+1)];
+      var ml = gray[y*w+(x-1)], mr = gray[y*w+(x+1)];
+      var bl = gray[(y+1)*w+(x-1)], bc = gray[(y+1)*w+x], br = gray[(y+1)*w+(x+1)];
+      var gx = -tl + tr2 - 2*ml + 2*mr - bl + br;
+      var gy = -tl - 2*tc - tr2 + bl + 2*bc + br;
+      var mag = Math.min(255, Math.sqrt(gx*gx + gy*gy));
+      var idx = (y * w + x) * 4;
+      out[idx] = out[idx+1] = out[idx+2] = mag;
+      out[idx+3] = 255;
+    }
+  }
+  return out;
+}
+
+// Export PNG
+document.getElementById('btnPNG').addEventListener('click', function() {
+  var lines = lastText.split('\n').filter(function(l) { return l.length > 0; });
+  if (!lines.length) return;
+
+  var scale = 3;
+  var fontSize = parseInt(sS.value) * scale;
+  var spacing = parseInt(sSp.value) * scale;
+  var lineH = fontSize * parseFloat((sL.value / 10).toFixed(1));
+  var isJp = mode === 'japanese';
+  var isEmoji = mode === 'emoji';
+  var fontFace = isEmoji ? 'serif' : (isJp ? '"MS Gothic", monospace' : 'Consolas, monospace');
+
+  var ec = document.createElement('canvas');
+  var ectx = ec.getContext('2d');
+  ectx.font = fontSize + 'px ' + fontFace;
+
+  var testChar = isJp ? '\u5922' : (isEmoji ? '\u2B1B' : 'M');
+  var charW = ectx.measureText(testChar).width + spacing;
+  var maxLen = Math.max.apply(null, lines.map(function(l) { return Array.from(l).length; }));
+
+  ec.width = maxLen * charW + 60;
+  ec.height = lines.length * lineH + 60;
+  ectx.fillStyle = invertOn ? '#f0f0f0' : '#0a0a0a';
+  ectx.fillRect(0, 0, ec.width, ec.height);
+  ectx.font = fontSize + 'px ' + fontFace;
+  ectx.textBaseline = 'top';
+
+  for (var y = 0; y < lines.length; y++) {
+    var lineChars = Array.from(lines[y]);
+    for (var x = 0; x < lineChars.length; x++) {
+      if (lastColorData && colorOn) {
+        var ci = (y * lastCols + x) * 3;
+        ectx.fillStyle = 'rgb(' + lastColorData[ci] + ',' + lastColorData[ci+1] + ',' + lastColorData[ci+2] + ')';
+      } else {
+        ectx.fillStyle = invertOn ? '#000' : '#fff';
+      }
+      ectx.fillText(lineChars[x], 30 + x * charW, 30 + y * lineH);
+    }
+  }
+
+  ec.toBlob(function(blob) {
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'ascii-art.png';
+    a.click();
+  });
+});
+
+// Standalone text renderer (no DOM side effects)
+function textFromSource(source, cols) {
+  var srcW = source.width, srcH = source.height;
+  var aspect = srcH / srcW;
+
+  if (mode === 'braille') {
+    var pxW = cols * 2;
+    var rows = Math.floor(Math.max(4, Math.floor(pxW * aspect)) / 4);
+    procCanvas.width = pxW; procCanvas.height = rows * 4;
+    procCtx.drawImage(source, 0, 0, pxW, rows * 4);
+    var origPx = procCtx.getImageData(0, 0, pxW, rows * 4).data;
+    var px = edgeOn ? sobel(origPx, pxW, rows * 4) : origPx;
+    var t = '', clrs = colorOn ? [] : null;
+    for (var by = 0; by < rows; by++) {
+      for (var bx = 0; bx < cols; bx++) {
+        var code = 0x2800, tr = 0, tg = 0, tb = 0;
+        for (var dy = 0; dy < 4; dy++) for (var dx = 0; dx < 2; dx++) {
+          var pi = ((by*4+dy)*pxW+(bx*2+dx))*4;
+          var br = (px[pi]*0.299+px[pi+1]*0.587+px[pi+2]*0.114)/255;
+          if (invertOn ? br > 0.5 : br < 0.5) code |= BRAILLE_MAP[dy][dx];
+          tr += origPx[pi]; tg += origPx[pi+1]; tb += origPx[pi+2];
+        }
+        t += String.fromCharCode(code);
+        if (clrs) { var ar=Math.round(tr/8),ag=Math.round(tg/8),ab=Math.round(tb/8); if(invertOn){ar=255-ar;ag=255-ag;ab=255-ab;} clrs.push(ar,ag,ab); }
+      }
+      t += '\n';
+    }
+    return { text: t, colors: clrs, cols: cols };
+  }
+
+  if (mode === 'emoji') {
+    var rows = Math.max(1, Math.floor(cols * aspect * 0.55));
+    procCanvas.width = cols; procCanvas.height = rows;
+    procCtx.drawImage(source, 0, 0, cols, rows);
+    var origPx = procCtx.getImageData(0, 0, cols, rows).data;
+    var px = edgeOn ? sobel(origPx, cols, rows) : origPx;
+    var t = '';
+    for (var y = 0; y < rows; y++) { for (var x = 0; x < cols; x++) {
+      var i = (y*cols+x)*4, r = origPx[i], g = origPx[i+1], b = origPx[i+2];
+      if (invertOn) { r=255-r; g=255-g; b=255-b; }
+      if (edgeOn && px[i] < 30) { t += '\u2B1B'; continue; }
+      t += closestEmoji(r, g, b);
+    } t += '\n'; }
+    return { text: t, colors: null, cols: cols };
+  }
+
+  // Normal / Japanese / Custom
+  var ca = mode === 'japanese' ? 0.55 : 0.5;
+  var rows = Math.max(1, Math.floor(cols * aspect * ca));
+  procCanvas.width = cols; procCanvas.height = rows;
+  procCtx.drawImage(source, 0, 0, cols, rows);
+  var origPx = procCtx.getImageData(0, 0, cols, rows).data;
+  var px = edgeOn ? sobel(origPx, cols, rows) : origPx;
+  var chars;
+  if (mode === 'custom') { var raw = customIn.value; chars = raw.length >= 2 ? Array.from(raw) : CHARSETS.normal; }
+  else { chars = CHARSETS[mode] || CHARSETS.normal; }
+  var t = '', clrs = colorOn ? [] : null;
+  for (var y = 0; y < rows; y++) { for (var x = 0; x < cols; x++) {
+    var i = (y*cols+x)*4;
+    var brightness = (px[i]*0.299+px[i+1]*0.587+px[i+2]*0.114)/255;
+    if (invertOn) brightness = 1 - brightness;
+    t += chars[Math.min(chars.length-1, Math.floor(brightness * chars.length))];
+    if (clrs) { var or2=origPx[i],og=origPx[i+1],ob=origPx[i+2]; if(invertOn){or2=255-or2;og=255-og;ob=255-ob;} clrs.push(or2,og,ob); }
+  } t += '\n'; }
+  return { text: t, colors: clrs, cols: cols };
+}
+
+// Export GIF
+document.getElementById('btnGIF').addEventListener('click', function() {
+  if (!currentSource || !currentSource.frames) return;
+  var btn = this;
+  btn.textContent = 'Rendering...';
+
+  var srcFrames = currentSource.frames;
+  var cols = parseInt(sW.value);
+  var fontSize = Math.max(8, parseInt(sS.value) * 2);
+  var spacing = parseInt(sSp.value) * 2;
+  var lineH = fontSize * parseFloat((sL.value / 10).toFixed(1));
+  var isJp = mode === 'japanese';
+  var isEmoji = mode === 'emoji';
+  var fontFace = isEmoji ? 'serif' : (isJp ? '"MS Gothic", monospace' : 'Consolas, monospace');
+
+  // Measure output size from first frame
+  var first = textFromSource(srcFrames[0].canvas, cols);
+  var sampleLines = first.text.split('\n').filter(function(l) { return l.length > 0; });
+  var tc = document.createElement('canvas');
+  var tctx = tc.getContext('2d');
+  tctx.font = fontSize + 'px ' + fontFace;
+  var charW = tctx.measureText(isJp ? '\u5922' : 'M').width + spacing;
+  var maxLen = 0;
+  for (var k = 0; k < sampleLines.length; k++) { var ll = Array.from(sampleLines[k]).length; if (ll > maxLen) maxLen = ll; }
+
+  var outW = Math.ceil(maxLen * charW + 40); outW += outW % 2;
+  var outH = Math.ceil(sampleLines.length * lineH + 40); outH += outH % 2;
+  tc.width = outW; tc.height = outH;
+
+  // 6x6x6 color palette (216 colors, padded to 256)
+  var palette = [];
+  for (var pr = 0; pr < 6; pr++) for (var pg = 0; pg < 6; pg++) for (var pb = 0; pb < 6; pb++)
+    palette.push((pr * 51) << 16 | (pg * 51) << 8 | (pb * 51));
+  while (palette.length < 256) palette.push(0x000000);
+
+  // Allocate GIF buffer
+  var bufSize = outW * outH * srcFrames.length + 4096 * srcFrames.length;
+  var buf = new Uint8Array(bufSize);
+  var gf = new GifWriter(buf, outW, outH, { loop: 0, palette: palette });
+
+  var fi = 0;
+  function processFrame() {
+    if (fi >= srcFrames.length) {
+      var data = buf.slice(0, gf.end());
+      var blob = new Blob([data], { type: 'image/gif' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'ascii-art.gif';
+      a.click();
+      btn.textContent = 'Save GIF';
+      return;
+    }
+
+    btn.textContent = (fi + 1) + '/' + srcFrames.length;
+    var result = textFromSource(srcFrames[fi].canvas, cols);
+    var lines = result.text.split('\n').filter(function(l) { return l.length > 0; });
+
+    tctx.fillStyle = invertOn ? '#f0f0f0' : '#0a0a0a';
+    tctx.fillRect(0, 0, outW, outH);
+    tctx.font = fontSize + 'px ' + fontFace;
+    tctx.textBaseline = 'top';
+
+    for (var y = 0; y < lines.length; y++) {
+      var lc = Array.from(lines[y]);
+      for (var x = 0; x < lc.length; x++) {
+        if (result.colors) {
+          var ci = (y * result.cols + x) * 3;
+          tctx.fillStyle = 'rgb(' + result.colors[ci] + ',' + result.colors[ci+1] + ',' + result.colors[ci+2] + ')';
+        } else {
+          tctx.fillStyle = invertOn ? '#000' : '#fff';
+        }
+        tctx.fillText(lc[x], 20 + x * charW, 20 + y * lineH);
+      }
+    }
+
+    var pxData = tctx.getImageData(0, 0, outW, outH).data;
+    var indexed = new Uint8Array(outW * outH);
+    for (var p = 0; p < outW * outH; p++) {
+      var rr = Math.min(5, Math.floor(pxData[p*4] / 43));
+      var gg = Math.min(5, Math.floor(pxData[p*4+1] / 43));
+      var bb = Math.min(5, Math.floor(pxData[p*4+2] / 43));
+      indexed[p] = rr * 36 + gg * 6 + bb;
+    }
+
+    gf.addFrame(0, 0, outW, outH, indexed, { delay: Math.max(2, Math.round(srcFrames[fi].delay / 10)) });
+    fi++;
+    setTimeout(processFrame, 0);
+  }
+
+  processFrame();
+});
+
+// Export TXT
+document.getElementById('btnTXT').addEventListener('click', function() {
+  if (!lastText) return;
+  var blob = new Blob([lastText], { type: 'text/plain' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'ascii-art.txt';
+  a.click();
+});
+
+// Copy
+document.getElementById('btnCopy').addEventListener('click', function() {
+  navigator.clipboard.writeText(lastText);
+  var btn = document.getElementById('btnCopy');
+  btn.textContent = 'Copied';
+  setTimeout(function() { btn.textContent = 'Copy'; }, 1200);
+});
+
+// Paste from clipboard
+document.addEventListener('paste', function(e) {
+  var items = e.clipboardData.items;
+  for (var i = 0; i < items.length; i++) {
+    if (items[i].type.indexOf('image') !== -1) {
+      e.preventDefault();
+      handleFile(items[i].getAsFile());
+      break;
+    }
+  }
+});
+
+// Preset images
+document.querySelectorAll('.preset-btn').forEach(function(btn) {
+  btn.addEventListener('click', function() {
+    var src = btn.dataset.src;
+    var isGif = src.endsWith('.gif');
+
+    if (isGif) {
+      fetch(src).then(function(r) { return r.blob(); }).then(function(blob) {
+        var file = new File([blob], src.split('/').pop(), { type: 'image/gif' });
+        handleFile(file);
+      });
+    } else {
+      stopAll();
+      document.getElementById('btnGIF').style.display = 'none';
+      var img = new Image();
+      img.onload = function() {
+        currentSource = { type: 'static', img: img };
+        preview.src = src;
+        if (splitOn) preview.classList.add('show');
+        render(img);
+      };
+      img.src = src;
+    }
+  });
+});
+
+// Auto-load cat smile on page load
+fetch('presets/cat-smile.gif').then(function(r) { return r.blob(); }).then(function(blob) {
+  var file = new File([blob], 'cat-smile.gif', { type: 'image/gif' });
+  handleFile(file);
+});
+</script>
+</body>
+</html>
